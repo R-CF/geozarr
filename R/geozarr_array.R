@@ -129,20 +129,26 @@ geozarr_array <- R6::R6Class('geozarr_array',
       # Internal function: Build one CoordinateSystemAxis from an axis definition.
       # dim_length is the number of elements along this dimension in the array;
       # pass 1L for scalar axes not present in dimension_names.
-      build_one_axis <- function(dim_name, ax_def, dim_length, attributes = NULL) {
+      build_one_axis <- function(dim_name, ax_def, dim_length) {
         if (is.null(ax_def))
           return(private$cs_ordinal_axis(dim_name, dim_length))
 
         abbr <- ax_def$abbreviation %||% ''
-        direction <- toupper(ax_def$direction %||% 'OTHER')
-        if (!direction %in% AxisDirection) direction <- 'OTHER'
 
         coord_defs <- ax_def$coordinates
-        if (!is.list(coord_defs) || !length(coord_defs))
-          return(private$cs_ordinal_axis(dim_name, dim_length))
+        if (!is.list(coord_defs) || !length(coord_defs)) {
+          ax <- private$cs_ordinal_axis(dim_name, dim_length)
+          ax$abbreviation <- abbr
+          return(ax)
+        }
 
+        # The direction is a field of each set of coordinates; an axis-level
+        # direction (geozarr < 0.5) is used when a set has none.
         coords_list <- lapply(seq_along(coord_defs), function(j) {
-          private$cs_build_coordinates(coord_defs[[j]], dim_name, j, dim_length, direction, attributes)
+          direction <- toupper(coord_defs[[j]]$direction %||% ax_def$direction %||% 'OTHER')
+          if (!direction %in% AxisDirection) direction <- 'OTHER'
+          private$cs_build_coordinates(coord_defs[[j]], dim_name, j, dim_length, direction,
+                                       coord_defs[[j]]$attributes)
         })
         names(coords_list) <- vapply(coords_list, function(cd) cd$name, character(1L))
 
@@ -151,24 +157,19 @@ geozarr_array <- R6::R6Class('geozarr_array',
 
       # 1. Dimensional axes, in dimension_names order.
       axes <- lapply(seq_along(dimension_names), function(i) {
-        build_one_axis(dimension_names[i], all_axes[[dimension_names[i]]], shape[i],
-                       all_axes[[dimension_names[i]]]$attributes)
+        build_one_axis(dimension_names[i], all_axes[[dimension_names[i]]], shape[i])
       })
       names(axes) <- dimension_names
 
       # 2. Scalar axes: present in cs metadata but absent from dimension_names.
       #    These describe coordinates of degenerate (length-1) dimensions that
-      #    have been excluded from the array shape. Direction cannot be
-      #    determined from a single value, so we force 'OTHER'. Order follows
-      #    the order the names appear across the CRS objects (already preserved
-      #    in all_axes since R lists maintain insertion order).
+      #    have been excluded from the array shape. Their direction is that of
+      #    their coordinates, as for any other axis. Order follows the order the
+      #    names appear across the CRS objects (already preserved in all_axes
+      #    since R lists maintain insertion order).
       scalar_names <- setdiff(names(all_axes), dimension_names)
       if (length(scalar_names)) {
-        scalar_axes <- lapply(scalar_names, function(nm) {
-          ax <- build_one_axis(nm, all_axes[[nm]], 1L)
-          ax$coordinates$direction <- 'OTHER'
-          ax
-        })
+        scalar_axes <- lapply(scalar_names, function(nm) build_one_axis(nm, all_axes[[nm]], 1L))
         names(scalar_axes) <- scalar_names
         axes <- c(axes, scalar_axes)
       }
@@ -489,26 +490,11 @@ geozarr_array <- R6::R6Class('geozarr_array',
       is_axis
     },
 
-    # Walk `node_names` from this array like `zarr_node$walk_path()`, returning
-    # the zarr_group that is found. With `create = TRUE`, missing child groups
-    # are created along the way; ".." still requires an existing parent.
-    # FIXME: Replace with `walk_path(node_names, create)` once available in zarr.
+    # Walk `node_names` from this array, returning the zarr_group that is found.
+    # With `create = TRUE`, missing child groups are created along the way; ".."
+    # still requires an existing parent.
     walk_to_group = function(node_names, create = FALSE) {
-      node <- if (create) {
-        nd <- self
-        for (nm in node_names) {
-          nd <- if (nm == '..') {
-            if (!inherits(nd$parent, 'zarr_node'))
-              stop('Target Zarr node specified beyond the root node', call. = FALSE)
-            nd$parent
-          } else if (!inherits(nd, 'zarr_group'))
-            stop('Target Zarr node specifies non-existent child node', call. = FALSE)
-          else
-            nd$children[[nm]] %||% nd$add_group(nm)
-        }
-        nd
-      } else
-        self$walk_path(node_names)
+      node <- self$walk_path(node_names, create)
       if (!inherits(node, 'zarr_group'))
         stop('Target Zarr node for external arrays is not a group', call. = FALSE)
       node
@@ -518,7 +504,11 @@ geozarr_array <- R6::R6Class('geozarr_array',
     # existing one is compatible with `values`. `values` may be a vector (a
     # single-dimension coordinate array) or a matrix (e.g. a 2 x n bounds array),
     # in R-native shape/ordering. `dim_names` must have one entry per dimension
-    # of `values`, in the same order.
+    # of `values`, in the same order. `unit` is written as attribute "unit" when
+    # not NULL, i.e. for geolocation arrays; for coordinate and boundary arrays
+    # of the cs convention the unit and time definition are fields of the
+    # referring coordinates, so they are not repeated on the array. CF "units"
+    # and "unit" in `attributes` are never copied.
     write_or_verify_external = function(grp, ext_name, values, unit, dim_names, attributes = list()) {
       shp <- dim(values) %||% length(values)
 
@@ -528,14 +518,15 @@ geozarr_array <- R6::R6Class('geozarr_array',
         ext_arr <- zarr::as_zarr(x = values, name = ext_name, location = grp)
         meta <- ext_arr$metadata
         meta$dimension_names <- dim_names
-        meta$attributes <- c(meta$attributes, attributes[names(attributes) != 'units'])
-        meta$attributes$units <- unit
+        atts <- c(meta$attributes, attributes[!names(attributes) %in% c('units', 'unit')])
+        atts$unit <- unit
+        meta$attributes <- if (length(atts)) atts # no attributes rather than an empty JSON array
         ext_arr$metadata <- meta
         ext_arr$save()
       } else {
         # Check existing array for coincidence with `values`
         ok <- length(ext_arr$shape) == length(shp) && all(ext_arr$shape == shp) &&
-          (ext_arr$attribute('units') %||% '-') == unit &&
+          identical(ext_arr$attribute('unit'), unit) &&
           storage.mode(ext_vals <- ext_arr[]) == storage.mode(values) &&
           (if (is.character(values)) identical(ext_vals, values)
            else all(.near(ext_vals, values)))
@@ -882,14 +873,14 @@ geozarr_array <- R6::R6Class('geozarr_array',
           name  <- parts[length(parts)]
           grp   <- private$walk_to_group(parts[-length(parts)], create_groups)
           ext   <- grp$children[[name]]
-          if (!is.null(ext) && !identical(unlist(ext$metadata$dimension_names), dims))
+          if (!is.null(ext) && !identical(.unmark(unlist(ext$metadata$dimension_names)), dims))
             stop('Incompatible external array "', name, '" already exists', call. = FALSE)
           private$write_or_verify_external(grp, name, values, unit, dims, attributes)
         }
         for (xy in c('x', 'y')) {
           crd  <- refs[[kind]][[xy]]
           atts_xy <- d[[xy]]$attributes
-          unit <- atts_xy$units %||% ''
+          unit <- .degree_unit(atts_xy$unit %||% atts_xy$units)
           write(crd$values$ref$node, d[[xy]]$values, unit, d$dims, atts_xy)
           if (!is.null(d[[xy]]$bounds)) {
             if (is.null(crd$boundaries))
@@ -929,9 +920,9 @@ geozarr_array <- R6::R6Class('geozarr_array',
                 ext_name <- path_parts[length(path_parts)]
                 path_parts <- path_parts[-(length(path_parts))] # Strip the coordinate array name
                 grp <- private$walk_to_group(path_parts, create_groups)
-                crds <- private$.cs$axes[[axis_name]]$coordinates_list[[j]]
+                crds <- .cs_coordinate_sets(private$.cs$axes[[axis_name]])[[j]]
                 values <- if (inherits(crds, 'CoordinatesTime')) crds$offsets else crds$values
-                private$write_or_verify_external(grp, ext_name, values, crds$unit, ext_name, crds$attributes)
+                private$write_or_verify_external(grp, ext_name, values, NULL, ext_name, crds$attributes)
               }
 
               # Boundary values
@@ -943,8 +934,8 @@ geozarr_array <- R6::R6Class('geozarr_array',
                 ext_bnd_name <- path_parts_bnd[length(path_parts_bnd)]
                 path_parts_bnd <- path_parts_bnd[-(length(path_parts_bnd))]
                 grp_bnd <- private$walk_to_group(path_parts_bnd, create_groups)
-                crds <- private$.cs$axes[[axis_name]]$coordinates_list[[j]]
-                private$write_or_verify_external(grp_bnd, ext_bnd_name, crds$bounds, crds$unit, c('bounds', ext_bnd_name))
+                crds <- .cs_coordinate_sets(private$.cs$axes[[axis_name]])[[j]]
+                private$write_or_verify_external(grp_bnd, ext_bnd_name, crds$bounds, NULL, c('bounds', ext_bnd_name))
               }
             }
           }

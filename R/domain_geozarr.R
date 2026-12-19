@@ -247,9 +247,6 @@ set_convention <- function(metadata, coord_sys, crs = NULL, ...) {
     cs_conv <- zarr_convention_cs$new()
     atts    <- cs_conv$register(atts)
 
-    # Direction lookup by axis abbreviation
-    cs_direction <- c(X = 'EAST', Y = 'NORTH', Z = 'UP', T = 'FUTURE', OTHER = 'OTHER')
-
     has_external <- FALSE
     # Encode one set of coordinates. External arrays are named after the set
     # name `ext`, with suffix `_bounds` for the boundary values. The actual
@@ -294,7 +291,11 @@ set_convention <- function(metadata, coord_sys, crs = NULL, ...) {
       crd_atts <- crd$attributes
       crd_atts <- if (is.null(values_def$external) && length(crd_atts)) crd_atts
 
-      cs_conv$coordinates(values_def, name = name, unit = crd$unit,
+      # Direction and unit for numeric coordinates only
+      is_string <- inherits(crd, 'CoordinatesString')
+      cs_conv$coordinates(values_def, name = name,
+                          direction = if (!is_string) crd$direction,
+                          unit = if (!is_string) .degree_unit(crd$unit),
                           boundaries = bnds_def, time = time_def,
                           attributes = crd_atts)
     }
@@ -306,17 +307,16 @@ set_convention <- function(metadata, coord_sys, crs = NULL, ...) {
       # The first set keeps the axis name for its external arrays; the other
       # sets use their own name, which is then also recorded as the name of
       # the set.
-      crds <- ax$coordinates_list
+      crds <- .cs_coordinate_sets(ax)
       multi <- length(crds) > 1L
       defs <- lapply(seq_along(crds), function(k)
         coords_def(crds[[k]], if (k == 1L) ax$name else crds[[k]]$name,
                    if (multi) crds[[k]]$name))
 
+      # An ordinal axis has no coordinates; the abbreviation only for X, Y, Z, T
       abbr <- toupper(ax$abbreviation)
-      if (!abbr %in% c('X', 'Y', 'Z', 'T', 'OTHER')) abbr <- 'OTHER'
-      direction  <- cs_direction[[abbr]]
-      if (abbr == 'OTHER') abbr <- ''
-      cs_conv$axis(defs, abbreviation = abbr, direction = direction)
+      cs_conv$axis(if (length(defs)) defs,
+                   abbreviation = if (abbr %in% c('X', 'Y', 'Z', 'T')) abbr)
     })
 
     # Do we need the ref convention?
@@ -382,4 +382,11 @@ set_convention <- function(metadata, coord_sys, crs = NULL, ...) {
     if (!is.null(d$id)) refs[[kind]]$id <- d$id$as_list()
   }
   zarr_convention_geolocation$new(refs)
+}
+
+# The sets of coordinates of axis `ax` that are recorded in the cs convention:
+# all but ordinal sets, which are implied by an axis without coordinates.
+.cs_coordinate_sets <- function(ax) {
+  crds <- ax$coordinates_list
+  crds[!vapply(crds, inherits, logical(1L), 'CoordinatesOrdinal')]
 }

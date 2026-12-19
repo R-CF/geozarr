@@ -214,6 +214,12 @@ as_geozarr <- function(x, name = NULL, location = NULL, registration = 'pixel') 
 #'   cases the elements in the array are assumed to represent an area and the
 #'   coordinate is located in the center of the grid cell.
 #'
+#'   An axis without coordinate values, such as a netCDF dimension without a
+#'   coordinate variable, is given by a `length` field instead of
+#'   `coordinates`. It is an ordinal axis, a sequence `0..n-1`, which has no
+#'   coordinates in the "cs" convention. An error is thrown when an axis has
+#'   neither `coordinates` nor a positive `length`.
+#'
 #'   **"cs" convention:** The "cs" convention is used for all cases where the
 #'   "spatial" convention does not apply. All fields for the `axis` sub-lists in
 #'   the `axes` argument are interpreted.
@@ -326,9 +332,8 @@ create_geozarr_array <- function(name, location, axes, data_type, fill_value, cr
       stop('Bad abbreviation for axis "', nm, '"', call. = FALSE)
 
     # Direction
+    # The direction is that of the axis, also when it has a single coordinate
     dir <- axes[[i]]$direction
-    if (is.null(dir) && length(axes[[i]]$coordinates) < 2L)
-      dir <- 'OTHER'
     if (is.null(dir))
       dir <- unname(c('X' = 'EAST', 'Y' = 'NORTH', 'Z' = 'UP', 'T' = 'FUTURE', 'OTHER' = 'OTHER')[abbr])
 
@@ -344,7 +349,14 @@ create_geozarr_array <- function(name, location, axes, data_type, fill_value, cr
 
     # Coordinate values
     crds <- axes[[i]]$coordinates
-    if (!is.null(unit) && !is.null(calendar) && !is.null(epoch) && is.numeric(crds)) {
+    if (is.null(crds)) {
+      # An ordinal axis, defined by its length only
+      len <- axes[[i]]$length
+      if (!is.numeric(len) || length(len) != 1L || is.na(len) || len < 1)
+        stop('Axis "', nm, '" must have `coordinates` or a positive `length`', call. = FALSE)
+      coords <- CoordinatesOrdinal$new(name = paste0(nm, '_coordinates'), direction = 'OTHER',
+                                       length = as.integer(len), attributes = atts)
+    } else if (!is.null(unit) && !is.null(calendar) && !is.null(epoch) && is.numeric(crds)) {
       # Catch numeric time early on so that regular coordinates do not get packed
       coords <- CoordinatesTime$new(name = paste0(nm, '_coordinates'), direction = dir,
                                     unit = unit, epoch = epoch, calendar = calendar,

@@ -126,8 +126,9 @@ test_that("set_convention() cs groups axes by type", {
 test_that("set_convention() cs encodes regular values and abbreviation/direction", {
   axes <- cs_axes(set_convention(list(), make_cs(regx(), regyu())))
   expect_identical(axes$x$abbreviation, "X")
-  expect_identical(axes$x$direction, "EAST")
-  expect_identical(axes$y$direction, "NORTH")
+  expect_null(axes$x$direction)
+  expect_identical(axes$x$coordinates[[1L]]$direction, "EAST")
+  expect_identical(axes$y$coordinates[[1L]]$direction, "NORTH")
   expect_identical(axes$x$coordinates[[1L]]$values, list(regular = c(15, 10)))
   expect_identical(axes$x$coordinates[[1L]]$unit, "m")
 })
@@ -136,7 +137,7 @@ test_that("set_convention() cs encodes short irregular values explicitly", {
   z <- ax("z", "Z", CoordinatesIrregular$new("z_c", "UP", "m", c(0, 10, 50)))
   axes <- cs_axes(set_convention(list(), make_cs(regx(), regyu(), z)))
   expect_identical(axes$z$coordinates[[1L]]$values, list(explicit = list(0, 10, 50)))
-  expect_identical(axes$z$direction, "UP")
+  expect_identical(axes$z$coordinates[[1L]]$direction, "UP")
 })
 
 test_that("set_convention() cs refers long irregular values to an external array", {
@@ -207,9 +208,9 @@ test_that("set_convention() cs encodes time coordinates", {
   treg <- ax("t", "T", CoordinatesTime$new("t_c", "FUTURE", "hours", "2020-01-01", "noleap", values = c(0, 6, 12)))
   crd <- cs_axes(set_convention(list(), make_cs(regx(), regyu(), treg)))$t$coordinates[[1L]]
   expect_identical(crd$values, list(regular = c(0, 6)))
-  expect_identical(crd$time, list(unit = "hours", epoch = "2020-01-01", calendar = "noleap"))
+  expect_identical(crd$time, list(unit = "hour", epoch = "2020-01-01", calendar = "noleap"))
   expect_null(crd$unit)
-  expect_identical(cs_axes(set_convention(list(), make_cs(regx(), regyu(), treg)))$t$direction, "FUTURE")
+  expect_identical(crd$direction, "FUTURE")
 
   tirr <- ax("t", "T", CoordinatesTime$new("t_c", "FUTURE", "days", "2020-01-01", values = c(0, 31, 60)))
   crd <- cs_axes(set_convention(list(), make_cs(regx(), regyu(), tirr)))$t$coordinates[[1L]]
@@ -222,14 +223,25 @@ test_that("set_convention() cs encodes 'OTHER' axes without abbreviation", {
   m <- set_convention(list(), make_cs(regx(), regyu(), t, band))
   crs <- m$attributes$cs$crs
   expect_identical(crs[[3L]]$type, "undefined")
-  expect_identical(crs[[3L]]$axes$band$abbreviation, "")
-  expect_identical(crs[[3L]]$axes$band$direction, "OTHER")
-  expect_identical(crs[[3L]]$axes$band$coordinates[[1L]]$values, list(explicit = list("a", "b")))
+  band <- crs[[3L]]$axes$band
+  expect_null(band$abbreviation)
+  expect_identical(band$coordinates[[1L]]$values, list(explicit = list("a", "b")))
+  expect_null(band$coordinates[[1L]]$direction) # string-valued
+  expect_null(band$coordinates[[1L]]$unit)
 })
 
-test_that("set_convention() cs encodes axes with an empty abbreviation", {
+test_that("set_convention() cs encodes an ordinal axis without coordinates", {
   t <- ax("t", "T", CoordinatesTime$new("t_c", "FUTURE", "days", "2020-01-01", values = c(0, 1)))
   band <- ax("band", "", CoordinatesOrdinal$new("b", "OTHER", 2L))
   m <- set_convention(list(), make_cs(regx(), regyu(), t, band))
-  expect_identical(m$attributes$cs$crs[[3L]]$axes$band$direction, "OTHER")
+  expect_length(m$attributes$cs$crs[[3L]]$axes$band, 0L)
+  expect_identical(m$attributes$cs$crs[[2L]]$axes$t$coordinates[[1L]]$time$unit, "day")
+})
+
+test_that("set_convention() cs writes degree for the CF longitude and latitude units", {
+  x <- ax("x", "X", CoordinatesPacked$new("x_c", "EAST", "degrees_east", c(15, 10), 3L))
+  y <- ax("y", "Y", CoordinatesIrregular$new("y_c", "NORTH", "degrees_north", c(5, 6, 8)))
+  axes <- cs_axes(set_convention(list(), make_cs(x, y)))
+  expect_identical(axes$x$coordinates[[1L]]$unit, "degree")
+  expect_identical(axes$y$coordinates[[1L]]$unit, "degree")
 })

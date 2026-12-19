@@ -43,12 +43,22 @@ test_that("cs boundaries_regular()", {
 
 test_that("cs time()", {
   cs <- zarr_convention_cs$new()
-  expect_identical(cs$time("days", "1970-01-01"),
-                   list(unit = "days", epoch = "1970-01-01", calendar = "proleptic_gregorian"))
+  expect_identical(cs$time("day", "1970-01-01"),
+                   list(unit = "day", epoch = "1970-01-01", calendar = "proleptic_gregorian"))
   expect_identical(cs$time("hours", "2000-01-01", c("360_day", "x"))$calendar, "360_day")
   expect_error(cs$time("", "1970-01-01"), "`unit`")
   expect_error(cs$time("days", 1970), "`epoch`")
   expect_error(cs$time("days", "1970-01-01", ""), "`calendar`")
+})
+
+test_that("cs time() writes the time unit singular", {
+  cs <- zarr_convention_cs$new()
+  expect_identical(cs$time("days", "1970-01-01")$unit, "day")
+  expect_identical(cs$time("d", "1970-01-01")$unit, "day")
+  expect_identical(cs$time("hours", "1970-01-01")$unit, "hour")
+  expect_identical(cs$time("sec", "1970-01-01")$unit, "second")
+  expect_identical(cs$time("months", "1970-01-01")$unit, "month")
+  expect_identical(cs$time("ms", "1970-01-01")$unit, "ms")
 })
 
 test_that("cs parametric()", {
@@ -74,6 +84,14 @@ test_that("cs coordinates()", {
                         attributes = list(long_name = "Longitude")))
 })
 
+test_that("cs coordinates() records the direction", {
+  cs <- zarr_convention_cs$new()
+  v <- cs$values_regular(0, 1)
+  expect_identical(cs$coordinates(v, direction = "east"), list(values = v, direction = "EAST"))
+  expect_null(cs$coordinates(v)$direction)
+  expect_error(cs$coordinates(v, direction = "sideways"), "AxisDirection")
+})
+
 test_that("cs coordinates() drops dimensionless and time units", {
   cs <- zarr_convention_cs$new()
   v <- cs$values_regular(0, 1)
@@ -97,15 +115,26 @@ test_that("cs axis()", {
   cs <- zarr_convention_cs$new()
   crd <- list(cs$coordinates(cs$values_regular(0, 1)))
   expect_identical(cs$axis(crd), list(coordinates = crd))
-  expect_identical(cs$axis(crd, "X", "east"), list(coordinates = crd, abbreviation = "X", direction = "EAST"))
+  expect_identical(cs$axis(crd, "X"), list(abbreviation = "X", coordinates = crd))
   expect_error(cs$axis(list()), "non-empty list")
   expect_error(cs$axis(crd, c("X", "Y")), "`abbreviation`")
-  expect_error(cs$axis(crd, direction = "sideways"), "AxisDirection")
+})
+
+test_that("cs axis() without coordinates is ordinal", {
+  cs <- zarr_convention_cs$new()
+  expect_identical(cs$axis(), setNames(list(), character(0)))
+  expect_identical(cs$axis(abbreviation = "X"), list(abbreviation = "X"))
+})
+
+test_that("cs ordinal axis is a JSON object", {
+  skip_if_not_installed("jsonlite")
+  cs <- zarr_convention_cs$new()
+  expect_identical(as.character(jsonlite::toJSON(list(a = cs$axis()))), '{"a":{}}')
 })
 
 test_that("cs add_crs() accumulates CRS objects", {
   cs <- zarr_convention_cs$new()
-  ax <- cs$axis(list(cs$coordinates(cs$values_regular(0, 1))), "X", "EAST")
+  ax <- cs$axis(list(cs$coordinates(cs$values_regular(0, 1), direction = "EAST")), "X")
   expect_null(cs$add_crs(NULL))
   expect_null(cs$add_crs(list()))
   expect_invisible(cs$add_crs(list(lon = ax), type = "planar"))
@@ -136,8 +165,13 @@ test_that("cs add_crs() validates axes", {
   ax <- cs$axis(list(cs$coordinates(cs$values_regular(0, 1))))
   expect_error(cs$add_crs(list(ax)), "named list")
   expect_error(cs$add_crs(list(lon = ax, ax)), "named list")
-  expect_error(cs$add_crs(list(lon = 1)), "non-empty list")
-  expect_error(cs$add_crs(list(lon = list(abbreviation = "X"))), "non-empty list")
+  expect_error(cs$add_crs(list(lon = 1)), "produced by `axis\\(\\)`")
+})
+
+test_that("cs add_crs() accepts ordinal axes", {
+  cs <- zarr_convention_cs$new()
+  cs$add_crs(list(station = cs$axis()))
+  expect_length(cs$as_list()$crs[[1L]]$axes$station, 0L)
 })
 
 test_that("cs as_list()", {

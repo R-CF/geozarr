@@ -46,7 +46,7 @@ test_that("create_geozarr_array() infers abbreviation and direction", {
                                    h = list(coordinates = 2.5, abbreviation = "Z")), "float32")
   axes <- gza$coordinate_system$axes
   expect_identical(vapply(axes, function(a) a$abbreviation, ""), c(lon = "X", lat = "Y", h = "Z"))
-  expect_identical(vapply(axes, function(a) a$coordinates$direction, ""), c(lon = "EAST", lat = "NORTH", h = "OTHER"))
+  expect_identical(vapply(axes, function(a) a$coordinates$direction, ""), c(lon = "EAST", lat = "NORTH", h = "UP"))
   expect_identical(create_geozarr_array("b", new_group()$grp,
                                         list(x = list(coordinates = X, direction = "WEST"), y = list(coordinates = Yu)),
                                         "int8")$coordinate_system$axes$x$coordinates$direction, "WEST")
@@ -143,12 +143,13 @@ test_that("create_geozarr_array() refuses incompatible external coordinates", {
                'Incompatible external array "y"')
 })
 
-test_that("create_geozarr_array() puts units and dimension names on the external array", {
+test_that("create_geozarr_array() puts dimension names but no unit on the external array", {
   local_geozarr_option("max_explicit", 2L)
   s <- new_group()
   create_geozarr_array("a", s$grp, list(x = list(coordinates = X), y = list(coordinates = Yu, unit = "m")), "float64")
   expect_identical(s$z[["/g/y"]]$metadata$dimension_names, "y")
-  expect_identical(s$z[["/g/y"]]$attribute("units"), "m")
+  expect_null(s$z[["/g/y"]]$attribute("units"))
+  expect_null(s$z[["/g/y"]]$attribute("unit"))
   expect_null(s$z[["/g"]]$metadata$dimension_names)
 })
 
@@ -162,7 +163,7 @@ test_that("write_external_coordinates() puts coordinate attributes on the extern
   meta <- set_convention(define_array("float64", c(3L, 3L))$metadata(), cs)
   geozarr_array$new("a", meta, s$grp, cs)$write_external_coordinates()
   expect_identical(s$z[["/g/y"]]$attribute("long_name"), "Northing")
-  expect_identical(s$z[["/g/y"]]$attribute("units"), "m")
+  expect_null(s$z[["/g/y"]]$attribute("units"))
 })
 
 test_that("write_external_coordinates() writes additional sets of coordinates", {
@@ -324,4 +325,30 @@ test_that("create_geozarr_array() validates axis attributes", {
   g <- new_group()$grp
   expect_error(create_geozarr_array("a", g, list(x = list(coordinates = X, attributes = "a")), "int8"), "named list")
   expect_error(create_geozarr_array("a", g, list(x = list(coordinates = X, attributes = list(1))), "int8"), "named list")
+})
+
+test_that("external coordinate arrays without attributes have no attributes field", {
+  local_geozarr_option("max_explicit", 2L)
+  s <- new_group()
+  create_geozarr_array("a", s$grp, list(x = list(coordinates = X), y = list(coordinates = Yu, unit = "m")), "float64")
+  expect_null(s$z[["/g/y"]]$metadata$attributes)
+})
+
+test_that("create_geozarr_array() makes an ordinal axis from a length", {
+  s <- new_group()
+  a <- create_geozarr_array("a", s$grp, list(x = list(coordinates = X), y = list(coordinates = Yu),
+                                             station = list(length = 4L)), "float64")
+  expect_identical(a$shape, c(3L, 3L, 4L))
+  expect_s3_class(a$coordinate_system$axes$station$coordinates, "CoordinatesOrdinal")
+  expect_length(cs_axes(a$metadata)$station, 0L)
+})
+
+test_that("create_geozarr_array() needs coordinates or a length for each axis", {
+  s <- new_group()
+  expect_error(create_geozarr_array("a", s$grp, list(x = list(coordinates = X), y = list(coordinates = Yu),
+                                                     station = list(length = 0L)), "float64"),
+               'Axis "station" must have `coordinates` or a positive `length`')
+  expect_error(create_geozarr_array("a", s$grp, list(x = list(coordinates = X), y = list(coordinates = Yu),
+                                                     station = list()), "float64"),
+               'Axis "station"')
 })

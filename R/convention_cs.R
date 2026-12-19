@@ -2,8 +2,8 @@
 #'
 #' @description This class implements the GeoZarr "cs" (coordinate set)
 #'   convention. The convention attaches a full coordinate system to a Zarr
-#'   array by recording, for each dimension, the axis abbreviation and
-#'   direction, one or more sets of coordinate values and their optional
+#'   array by recording, for each dimension, the axis abbreviation, one or
+#'   more sets of coordinate values with their direction and their optional
 #'   cell-boundary values, and, where applicable, the parametric formula and
 #'   its terms needed to derive physical coordinates from stored index
 #'   coordinates.
@@ -33,8 +33,7 @@
 #'         "axes": {
 #'           "<dimension_name>": {
 #'             "abbreviation": "X",
-#'             "direction":    "EAST",
-#'             "coordinates":  [ { "unit": "degrees",
+#'             "coordinates":  [ { "direction": "EAST", "unit": "degree",
 #'                                 "values": { "regular": [0.0, 0.5] } } ]
 #'           }
 #'         }
@@ -102,9 +101,9 @@ zarr_convention_cs <- R6::R6Class('zarr_convention_cs',
       if (is.null(axes) || !length(axes)) return()
       if (!is.list(axes) || is.null(names(axes)) || any(!nzchar(names(axes))))
         stop('Argument `axes` must be a non-empty named list', call. = FALSE)
-      bad <- vapply(axes, function(a) !is.list(a) || is.null(a[['coordinates']]), logical(1L))
+      bad <- vapply(axes, function(a) !is.list(a), logical(1L))
       if (any(bad))
-        stop('Every element of `axes` must be a non-empty list', call. = FALSE)
+        stop('Every element of `axes` must be a list produced by `axis()`', call. = FALSE)
       if (!is.null(geolocation) && !inherits(geolocation, 'zarr_convention_geolocation'))
         stop('Argument `geolocation` must be an instance of `zarr_convention_geolocation`', call. = FALSE)
       if (!is.character(type) || length(type) != 1L ||
@@ -132,29 +131,26 @@ zarr_convention_cs <- R6::R6Class('zarr_convention_cs',
     },
 
     #' @description Build an axis definition.
-    #' @param coordinates A list of coordinate-set definitions, each produced by
-    #'   `coordinates()`. Must have at least one element.
-    #' @param abbreviation Optional character string. Axis abbreviation, e.g.
-    #'   `"X"`, `"Y"`, `"Z"`, or `"T"`.
-    #' @param direction Optional character string. Direction of increasing
-    #'   coordinate values taken from Table 48 of the OGC standard "Referencing
-    #'   by Coordinates" (e.g. `"EAST"`, `"NORTH"`, `"UP"`, `"FUTURE"`).
+    #' @param coordinates Optional list of coordinate-set definitions, each
+    #'   produced by `coordinates()`. When omitted, the axis is ordinal: a
+    #'   sequence `0..n-1` along the dimension.
+    #' @param abbreviation Optional character string. Axis abbreviation `"X"`,
+    #'   `"Y"`, `"Z"`, or `"T"`; omit it for any other axis.
+    #' @details An error is thrown when `coordinates` is given but is not a
+    #'   non-empty list, or when `abbreviation` is not a single character
+    #'   string.
     #' @return A named list representing one axis entry.
-    axis = function(coordinates, abbreviation = NULL, direction = NULL) {
-      if (!is.list(coordinates) || !length(coordinates))
-        stop('Argument `coordinates` must be a non-empty list', call. = FALSE)
-
-      axis <- list(coordinates = coordinates)
+    axis = function(coordinates = NULL, abbreviation = NULL) {
+      axis <- setNames(list(), character(0)) # a JSON object, also when empty
       if (!is.null(abbreviation)) {
         if (!is.character(abbreviation) || length(abbreviation) != 1L)
           stop('Argument `abbreviation` must be a single character string', call. = FALSE)
         axis$abbreviation <- abbreviation
       }
-      if (!is.null(direction)) {
-        dir_upper <- toupper(direction)
-        if (!dir_upper %in% AxisDirection)
-          stop('Argument `direction` must be a value from the `AxisDirection` table', call. = FALSE)
-        axis$direction <- dir_upper
+      if (!is.null(coordinates)) {
+        if (!is.list(coordinates) || !length(coordinates))
+          stop('Argument `coordinates` must be a non-empty list', call. = FALSE)
+        axis$coordinates <- coordinates
       }
       axis
     },
@@ -164,8 +160,14 @@ zarr_convention_cs <- R6::R6Class('zarr_convention_cs',
     #'   `values_explicit()`, or `values_external()`.
     #' @param name Optional, character string. Descriptive name for this set of
     #'   coordinates.
-    #' @param unit Optional, character string. Unit of measure (e.g.
-    #'   `"degrees_east"`, `"m"`, `"1"`).
+    #' @param direction Optional character string. Direction of increasing
+    #'   coordinate values taken from Table 48 of the OGC standard "Referencing
+    #'   by Coordinates" (e.g. `"EAST"`, `"NORTH"`, `"UP"`, `"FUTURE"`). It must
+    #'   be given for numeric coordinates and should be omitted for string-valued
+    #'   coordinates without a natural direction.
+    #' @param unit Optional, character string. Unit of measure, singular (e.g.
+    #'   `"degree"`, `"m"`, `"1"`). Not used for time and string-valued
+    #'   coordinates.
     #' @param boundaries Optional boundaries definition produced by
     #'   `boundaries_regular()` or `values_external()`.
     #' @param parametric Optional parametric definition produced by
@@ -173,7 +175,7 @@ zarr_convention_cs <- R6::R6Class('zarr_convention_cs',
     #' @param time Optional time definition produced by `time()`.
     #' @param attributes Optional list with attributes for the coordinates.
     #' @return A named list representing one coordinates entry.
-    coordinates = function(values, name = NULL, unit = NULL,
+    coordinates = function(values, name = NULL, direction = NULL, unit = NULL,
                            boundaries = NULL, parametric = NULL, time = NULL,
                            attributes = NULL) {
       if (!is.list(values) || is.null(values[['regular']]) &&
@@ -185,6 +187,12 @@ zarr_convention_cs <- R6::R6Class('zarr_convention_cs',
         if (!is.character(name) || length(name) != 1L || !nzchar(name))
           stop('Argument `name` must be a non-empty character string', call. = FALSE)
         coords$name <- name
+      }
+      if (!is.null(direction)) {
+        dir_upper <- toupper(direction)
+        if (!dir_upper %in% AxisDirection)
+          stop('Argument `direction` must be a value from the `AxisDirection` table', call. = FALSE)
+        coords$direction <- dir_upper
       }
       if (is.null(time) && !is.null(unit)) {
         if (!is.character(unit) || length(unit) != 1L)
@@ -256,8 +264,9 @@ zarr_convention_cs <- R6::R6Class('zarr_convention_cs',
 
     #' @description Provides the time reference information needed to interpret
     #'   numeric coordinate values on a temporal axis.
-    #' @param unit Character string. The time unit, e.g. `"days"`, `"hours"`,
-    #'   `"seconds"`.
+    #' @param unit Character string. The time unit, e.g. `"day"`, `"hour"`,
+    #'   `"second"`. Any spelling that CFtime accepts, such as `"days"` or
+    #'   `"d"`, is written as the singular unit name.
     #' @param epoch Character string. The reference date/time in ISO 8601
     #'   format, e.g. `"1970-01-01"`.
     #' @param calendar Optional character string. The CF calendar name, e.g.
@@ -269,7 +278,7 @@ zarr_convention_cs <- R6::R6Class('zarr_convention_cs',
         stop('`unit` must be a non-empty character string', call. = FALSE)
       if (!is.character(epoch) || length(epoch) != 1L || !nzchar(epoch))
         stop('`epoch` must be a non-empty character string', call. = FALSE)
-      tm <- list(unit = unit, epoch = epoch)
+      tm <- list(unit = .cs_time_unit(unit), epoch = epoch)
       if (is.null(calendar)) calendar <- "proleptic_gregorian"
       else if (!is.character(calendar) || !nzchar(calendar[1L]))
         stop('`calendar` must be a non-empty character string', call. = FALSE)

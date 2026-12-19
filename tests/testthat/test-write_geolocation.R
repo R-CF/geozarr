@@ -144,7 +144,8 @@ test_that("write_geolocation() writes the arrays with dimensions and attributes"
   arr <- s$root$children$lat
   expect_identical(unlist(arr$metadata$dimension_names), c("rlon", "rlat"))
   expect_identical(arr$attribute("standard_name"), "latitude")
-  expect_identical(arr$attribute("units"), "degrees_north")
+  expect_identical(arr$attribute("unit"), "degree")
+  expect_null(arr$attribute("units"))
   expect_equal(arr[], lat)
 })
 
@@ -268,7 +269,7 @@ test_that("create_groups does not create a group inside an array", {
   cs <- with_geo(wg_cs())
   meta <- set_convention(zarr::define_array("float64", c(4L, 3L))$metadata(), cs, geolocation_group = "../tas/geo")
   gza <- geozarr_array$new("pr", meta, s$root, cs)
-  expect_error(gza$write_geolocation(create_groups = TRUE), "non-existent child node")
+  expect_error(gza$write_geolocation(create_groups = TRUE), "child node of an array")
 })
 
 test_that("a geolocation group that is an array is an error", {
@@ -371,7 +372,7 @@ test_that("write_geolocation() writes the boundary arrays", {
   wg_write(s$root, cs = with_bounds(wg_cs()))
   arr <- s$root$children$lat_bnds
   expect_identical(unlist(arr$metadata$dimension_names), b_dims)
-  expect_identical(arr$attribute("units"), "degrees_north")
+  expect_identical(arr$attribute("unit"), "degree")
   expect_equal(arr[], lat_b)
 })
 

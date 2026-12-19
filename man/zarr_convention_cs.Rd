@@ -7,8 +7,8 @@
 \description{
 This class implements the GeoZarr "cs" (coordinate set)
 convention. The convention attaches a full coordinate system to a Zarr
-array by recording, for each dimension, the axis abbreviation and
-direction, one or more sets of coordinate values and their optional
+array by recording, for each dimension, the axis abbreviation, one or
+more sets of coordinate values with their direction and their optional
 cell-boundary values, and, where applicable, the parametric formula and
 its terms needed to derive physical coordinates from stored index
 coordinates.
@@ -36,8 +36,7 @@ structure (simplified):
         "axes": \{
           "<dimension_name>": \{
             "abbreviation": "X",
-            "direction":    "EAST",
-            "coordinates":  [ \{ "unit": "degrees",
+            "coordinates":  [ \{ "direction": "EAST", "unit": "degree",
                                 "values": \{ "regular": [0.0, 0.5] \} \} ]
           \}
         \}
@@ -171,21 +170,24 @@ attributes of the Zarr node.}
   Build an axis definition.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
-    \preformatted{zarr_convention_cs$axis(coordinates, abbreviation = NULL, direction = NULL)}
+    \preformatted{zarr_convention_cs$axis(coordinates = NULL, abbreviation = NULL)}
     \if{html}{\out{</div>}}
   }
   \subsection{Arguments}{
     \if{html}{\out{<div class="arguments">}}
     \describe{
-      \item{\code{coordinates}}{A list of coordinate-set definitions, each produced by
-\code{coordinates()}. Must have at least one element.}
-      \item{\code{abbreviation}}{Optional character string. Axis abbreviation, e.g.
-\code{"X"}, \code{"Y"}, \code{"Z"}, or \code{"T"}.}
-      \item{\code{direction}}{Optional character string. Direction of increasing
-coordinate values taken from Table 48 of the OGC standard "Referencing
-by Coordinates" (e.g. \code{"EAST"}, \code{"NORTH"}, \code{"UP"}, \code{"FUTURE"}).}
+      \item{\code{coordinates}}{Optional list of coordinate-set definitions, each
+produced by \code{coordinates()}. When omitted, the axis is ordinal: a
+sequence \verb{0..n-1} along the dimension.}
+      \item{\code{abbreviation}}{Optional character string. Axis abbreviation \code{"X"},
+\code{"Y"}, \code{"Z"}, or \code{"T"}; omit it for any other axis.}
     }
     \if{html}{\out{</div>}}
+  }
+  \subsection{Details}{
+    An error is thrown when \code{coordinates} is given but is not a
+non-empty list, or when \code{abbreviation} is not a single character
+string.
   }
   \subsection{Returns}{
     A named list representing one axis entry.
@@ -202,6 +204,7 @@ by Coordinates" (e.g. \code{"EAST"}, \code{"NORTH"}, \code{"UP"}, \code{"FUTURE"
     \preformatted{zarr_convention_cs$coordinates(
   values,
   name = NULL,
+  direction = NULL,
   unit = NULL,
   boundaries = NULL,
   parametric = NULL,
@@ -217,8 +220,14 @@ by Coordinates" (e.g. \code{"EAST"}, \code{"NORTH"}, \code{"UP"}, \code{"FUTURE"
 \code{values_explicit()}, or \code{values_external()}.}
       \item{\code{name}}{Optional, character string. Descriptive name for this set of
 coordinates.}
-      \item{\code{unit}}{Optional, character string. Unit of measure (e.g.
-\code{"degrees_east"}, \code{"m"}, \code{"1"}).}
+      \item{\code{direction}}{Optional character string. Direction of increasing
+coordinate values taken from Table 48 of the OGC standard "Referencing
+by Coordinates" (e.g. \code{"EAST"}, \code{"NORTH"}, \code{"UP"}, \code{"FUTURE"}). It must
+be given for numeric coordinates and should be omitted for string-valued
+coordinates without a natural direction.}
+      \item{\code{unit}}{Optional, character string. Unit of measure, singular (e.g.
+\code{"degree"}, \code{"m"}, \code{"1"}). Not used for time and string-valued
+coordinates.}
       \item{\code{boundaries}}{Optional boundaries definition produced by
 \code{boundaries_regular()} or \code{values_external()}.}
       \item{\code{parametric}}{Optional parametric definition produced by
@@ -348,8 +357,9 @@ numeric coordinate values on a temporal axis.
   \subsection{Arguments}{
     \if{html}{\out{<div class="arguments">}}
     \describe{
-      \item{\code{unit}}{Character string. The time unit, e.g. \code{"days"}, \code{"hours"},
-\code{"seconds"}.}
+      \item{\code{unit}}{Character string. The time unit, e.g. \code{"day"}, \code{"hour"},
+\code{"second"}. Any spelling that CFtime accepts, such as \code{"days"} or
+\code{"d"}, is written as the singular unit name.}
       \item{\code{epoch}}{Character string. The reference date/time in ISO 8601
 format, e.g. \code{"1970-01-01"}.}
       \item{\code{calendar}}{Optional character string. The CF calendar name, e.g.

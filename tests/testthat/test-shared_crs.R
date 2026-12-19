@@ -6,8 +6,8 @@ shared_crs <- function() {
     WGS84 = list(
       type = "planar",
       axes = list(
-        lon = csb$axis(list(csb$coordinates(csb$values_regular(-10, 1))), "X", "EAST"),
-        lat = csb$axis(list(csb$coordinates(csb$values_regular(40, 1))), "Y", "NORTH")),
+        lon = csb$axis(list(csb$coordinates(csb$values_regular(-10, 1), direction = "EAST")), "X"),
+        lat = csb$axis(list(csb$coordinates(csb$values_regular(40, 1), direction = "NORTH")), "Y")),
       id = list(`proj:code` = "EPSG:4326"),
       geolocation = list(geodetic = list(x = list(values = list(ref = list(node = "glon"))),
                                          y = list(values = list(ref = list(node = "glat")))))),

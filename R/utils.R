@@ -441,3 +441,32 @@ geozarr_options <- function(key, value) {
   }
   NULL
 }
+
+# A value without the I() mark with which zarr reads a JSON array that has a
+# single element. The mark only keeps the value an array when it is written
+# again; geozarr objects hold plain values.
+.unmark <- function(x) {
+  if (inherits(x, 'AsIs')) class(x) <- setdiff(class(x), 'AsIs')
+  x
+}
+
+# The time unit name that the cs convention writes: always singular. Any
+# spelling that CFtime accepts is mapped; other values, such as a unit with a
+# prefix ("ms"), are returned unchanged. Readers accept singular and plural.
+.cs_time_unit <- function(unit) {
+  u <- c(years = 'year', year = 'year', yr = 'year',
+         months = 'month', month = 'month', mon = 'month',
+         days = 'day', day = 'day', d = 'day',
+         hours = 'hour', hour = 'hour', hr = 'hour', h = 'hour',
+         minutes = 'minute', minute = 'minute', min = 'minute',
+         seconds = 'second', second = 'second', sec = 'second', s = 'second')[unit]
+  if (is.na(u)) unit else unname(u)
+}
+
+# A unit with the CF pseudo-units for longitude and latitude, and "degrees",
+# given as the singular "degree". NULL stays NULL.
+.degree_unit <- function(unit) {
+  if (is.null(unit)) NULL
+  else if (grepl('^degrees?(_?(east|E|north|N))?$', unit)) 'degree'
+  else unit
+}

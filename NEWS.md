@@ -1,5 +1,16 @@
 # geozarr (development version)
 
+* Requires a version of `zarr` that reads a JSON array with a single element marked with `I()`, so that it is written as an array again. Coordinate values and bounds read from such arrays, e.g. a single explicit value in the `cs` convention, are held without the mark.
+* The `cs` convention is written as specified:
+  * `direction` is a field of each set of coordinates, not of the axis. It is omitted for string-valued coordinates. `zarr_convention_cs$axis()` loses its `direction` argument, `zarr_convention_cs$coordinates()` gains one.
+  * `abbreviation` is only written for X, Y, Z and T axes (previously `""` for other axes).
+  * An ordinal axis has no `coordinates`; `zarr_convention_cs$axis()` accepts an axis without coordinates.
+  * Units are written singular: time units as `"day"`, `"hour"`, etc. (any spelling that CFtime accepts is mapped), and `"degree"` for `"degrees"`, `"degrees_east"` and `"degrees_north"`. No `unit` for string-valued coordinates.
+  * External coordinate and boundary arrays carry no unit attribute: the unit and time definition are fields of the coordinates that reference them. Geolocation arrays carry `unit` instead of `units`.
+* Reading the `cs` convention: the direction is taken from each set of coordinates, falling back to an axis-level direction as written by earlier versions; the `attributes` of each set of coordinates are read (they were ignored); scalar axes keep their direction instead of `"OTHER"`; plural time units are accepted.
+* `create_geozarr_array()`: an axis given by a `length` instead of `coordinates` is an ordinal axis.
+* `create_geozarr_array()`: an axis with a single coordinate gets the default direction for its abbreviation, no longer "OTHER".
+
 # geozarr 0.4.0
 
 * Geolocation convention v2.0.0 supported:

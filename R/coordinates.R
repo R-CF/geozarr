@@ -146,11 +146,13 @@ Coordinates <- R6::R6Class('Coordinates',
       else
         stop('Coordinate unit must be a character string', call. = FALSE)
 
+      values <- .unmark(values)
       if (!is.vector(values))
         stop('Argument `values` must be a vector of coordinate values', call. = FALSE)
       private$.values <- values
 
       if (!missing(bounds) && !is.null(bounds)) {
+        bounds <- .unmark(bounds)
         if (is.vector(bounds) && length(bounds) == 2L && is.numeric(bounds))
           private$.bounds <- bounds
         else private$set_boundary_values(bounds)
@@ -780,6 +782,7 @@ CoordinatesTime <- R6::R6Class('CoordinatesTime',
           rbind(vals + private$.bounds[1L], vals + private$.bounds[2L])
         } else NULL
       } else {
+        value <- .unmark(value)
         if (is.vector(value) && is.numeric(value) && length(value) == 2L) {
           private$.bounds <- value
           off <- private$.time$offsets

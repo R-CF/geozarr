@@ -176,8 +176,8 @@ test_that("cs store with external coordinates and bounds is re-opened", {
 })
 
 test_that("cs explicit regular values are packed on reading", {
-  axes <- list(x = csb$axis(list(csb$coordinates(csb$values_explicit(c(15, 25, 35, 45)), unit = "m")), "X", "EAST"),
-               y = csb$axis(list(csb$coordinates(csb$values_explicit(c(5, 6, 8)))), "Y", "NORTH"))
+  axes <- list(x = csb$axis(list(csb$coordinates(csb$values_explicit(c(15, 25, 35, 45)), direction = "EAST", unit = "m")), "X"),
+               y = csb$axis(list(csb$coordinates(csb$values_explicit(c(5, 6, 8)), direction = "NORTH")), "Y"))
   a <- open_zarr(store_with(cs_atts(axes)))[["/a"]]
   expect_s3_class(a$coordinate_system$axes$x$coordinates, "CoordinatesPacked")
   expect_identical(a$coordinate_system$axes$x$coordinates$unit, "m")
@@ -210,12 +210,69 @@ test_that("cs unknown direction falls back to OTHER", {
 test_that("cs scalar axes are appended after the dimensional axes", {
   x <- csb$axis(list(csb$coordinates(csb$values_regular(15, 10))), "X")
   y <- csb$axis(list(csb$coordinates(csb$values_regular(5, 1))), "Y")
-  h <- csb$axis(list(csb$coordinates(csb$values_explicit(2), unit = "m")), "Z", "UP")
+  h <- csb$axis(list(csb$coordinates(csb$values_explicit(2), direction = "UP", unit = "m")), "Z")
   a <- open_zarr(store_with(cs_atts(list(x = x, y = y, height = h))))[["/a"]]
   axes <- a$coordinate_system$axes
   expect_identical(names(axes), c("x", "y", "height"))
   expect_identical(axes$height$length, 1L)
-  expect_identical(axes$height$coordinates$direction, "OTHER")
+  expect_identical(axes$height$coordinates$direction, "UP")
+})
+
+test_that("cs direction is read from the coordinates, else from the axis", {
+  x <- csb$axis(list(csb$coordinates(csb$values_regular(15, 10), direction = "WEST")), "X")
+  y <- csb$axis(list(csb$coordinates(csb$values_regular(5, 1))), "Y")
+  y$direction <- "NORTH" # as written by geozarr < 0.5
+  a <- open_zarr(store_with(cs_atts(list(x = x, y = y))))[["/a"]]
+  expect_identical(a$coordinate_system$axes$x$coordinates$direction, "WEST")
+  expect_identical(a$coordinate_system$axes$y$coordinates$direction, "NORTH")
+})
+
+test_that("cs coordinates attributes are read from the coordinates", {
+  x <- csb$axis(list(csb$coordinates(csb$values_regular(15, 10), direction = "EAST",
+                                     attributes = list(long_name = "Easting"))), "X")
+  y <- csb$axis(list(csb$coordinates(csb$values_regular(5, 1), direction = "NORTH")), "Y")
+  a <- open_zarr(store_with(cs_atts(list(x = x, y = y))))[["/a"]]
+  expect_identical(a$coordinate_system$axes$x$coordinates$attributes, list(long_name = "Easting"))
+})
+
+test_that("cs ordinal axes are read with their abbreviation", {
+  x <- csb$axis(abbreviation = "X")
+  y <- csb$axis(list(csb$coordinates(csb$values_regular(5, 1), direction = "NORTH")), "Y")
+  a <- open_zarr(store_with(cs_atts(list(x = x, y = y))))[["/a"]]
+  expect_s3_class(a$coordinate_system$axes$x$coordinates, "CoordinatesOrdinal")
+  expect_identical(a$coordinate_system$axes$x$abbreviation, "X")
+})
+
+test_that("cs plural time units are accepted on reading", {
+  x <- csb$axis(list(csb$coordinates(csb$values_regular(15, 10), direction = "EAST")), "X")
+  y <- csb$axis(list(csb$coordinates(csb$values_regular(5, 1), direction = "NORTH")), "Y")
+  t <- csb$axis(list(csb$coordinates(csb$values_regular(0, 1), direction = "FUTURE",
+                                     time = list(unit = "days", epoch = "2000-01-01"))), "T")
+  a <- open_zarr(store_with(cs_atts(list(x = x, y = y, t = t))))[["/a"]]
+  expect_s3_class(a$coordinate_system$axes$t$coordinates, "CoordinatesTime")
+})
+
+test_that("cs single explicit coordinate values are read as a plain vector", {
+  x <- csb$axis(list(csb$coordinates(csb$values_regular(15, 10))), "X")
+  y <- csb$axis(list(csb$coordinates(csb$values_regular(5, 1))), "Y")
+  h <- csb$axis(list(csb$coordinates(csb$values_explicit(2), direction = "UP", unit = "m")), "Z")
+  fn <- store_with(cs_atts(list(x = x, y = y, height = h)))
+  a <- open_zarr(fn)[["/a"]]
+  expect_identical(a$coordinate_system$axes$height$coordinates$values, 2L)
+})
+
+test_that("cs single explicit coordinate values stay an array when the metadata is saved again", {
+  skip_if_not_installed("jsonlite")
+  x <- csb$axis(list(csb$coordinates(csb$values_regular(15, 10))), "X")
+  y <- csb$axis(list(csb$coordinates(csb$values_regular(5, 1))), "Y")
+  h <- csb$axis(list(csb$coordinates(csb$values_explicit(2), direction = "UP", unit = "m")), "Z")
+  fn <- store_with(cs_atts(list(x = x, y = y, height = h)))
+  a <- open_zarr(fn)[["/a"]]
+  a$set_attribute("comment", "saved again")
+  a$save()
+  json <- jsonlite::fromJSON(file.path(fn, "a", "zarr.json"), simplifyVector = FALSE)
+  expect_equal(json$attributes$cs$crs[[1L]]$axes[[3L]]$coordinates[[1L]]$values$explicit, list(2L))
+  expect_identical(open_zarr(fn)[["/a"]]$coordinate_system$axes$height$coordinates$values, 2L)
 })
 
 test_that("cs dimension without an axis definition gets an ordinal axis", {

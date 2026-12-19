@@ -13,16 +13,19 @@ Description: Large-scale gridded data stores are increasingly using the Zarr
 License: MIT + file LICENSE
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
-RoxygenNote: 8.0.0
 Imports: 
     CFtime (>= 1.7.3),
     R6
 Depends:
     R (>= 4.4),
-    zarr (>= 1.0.1)
+    zarr (>= 1.0.2.9000)
 Suggests: 
     cli,
+    jsonlite,
     testthat (>= 3.0.0)
+Remotes:
+    R-CF/zarr
 Config/testthat/edition: 3
 URL: https://github.com/R-CF/geozarr
 BugReports: https://github.com/R-CF/geozarr/issues
+Config/roxygen2/version: 8.1.1

@@ -172,6 +172,10 @@ as_geozarr <- function(x, name = NULL, location = NULL, registration = 'pixel') 
 #'   support for model calendars. If omitted, "1970-01-01" is used, as in
 #'   regular R date-time functions. When temporal coordinates are specific as
 #'   numeric offsets, this field is required.
+#'   * `climatology`: Temporal axis only. `TRUE` when the coordinates are
+#'   climatological times (CF Metadata Conventions, section 7.4), in which case
+#'   `boundaries` must be given with the start of the first and the end of the
+#'   last sub-interval of the climatological period. If omitted, `FALSE`.
 #'   * `chunk_weight`: Optional chunking weight of this axis. Higher values lead
 #'   to less fragmentation of the axis into separate chunks compared to lower
 #'   values. If omitted, it is set to 1 for this axis. Typical values are in the
@@ -360,7 +364,8 @@ create_geozarr_array <- function(name, location, axes, data_type, fill_value, cr
       # Catch numeric time early on so that regular coordinates do not get packed
       coords <- CoordinatesTime$new(name = paste0(nm, '_coordinates'), direction = dir,
                                     unit = unit, epoch = epoch, calendar = calendar,
-                                    values = crds, bounds = axes[[i]]$boundaries, attributes = atts)
+                                    values = crds, bounds = axes[[i]]$boundaries, attributes = atts,
+                                    climatology = isTRUE(axes[[i]]$climatology))
     } else {
       crds <- .make_coordinate_values(crds)
       coords <- switch(crds$mode,
@@ -391,7 +396,8 @@ create_geozarr_array <- function(name, location, axes, data_type, fill_value, cr
             # Time axis
             CoordinatesTime$new(name = paste0(nm, '_coordinates'), direction = dir,
                                 unit = unit_time, epoch = epoch, calendar = calendar,
-                                values = t$offsets, bounds = axes[[i]]$boundaries, attributes = atts)
+                                values = t$offsets, bounds = axes[[i]]$boundaries, attributes = atts,
+                                climatology = isTRUE(axes[[i]]$climatology))
         }
       )
     }

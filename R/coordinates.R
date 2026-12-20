@@ -567,6 +567,7 @@ CoordinatesTime <- R6::R6Class('CoordinatesTime',
   cloneable = FALSE,
   private = list(
     .time = NULL,
+    .climatology = FALSE,
 
     # Overriding the base method to supply time stamps instead of values.
     coordinate_range = function() {
@@ -705,8 +706,21 @@ CoordinatesTime <- R6::R6Class('CoordinatesTime',
     #'   this value is representative for. If this argument is not provided, the
     #'   coordinate values are assumed to represent a point value.
     #' @param attributes Optional. A `list` of attributes of the coordinates.
+    #' @param climatology Optional. Logical flag to indicate that the
+    #'   coordinates are climatological times, whose boundary values give the
+    #'   extent of the climatological period (CF Metadata Conventions, section
+    #'   7.4). Default is `FALSE`.
     #' @return An instance of this class or an error.
-    initialize = function(name, direction, unit, epoch, calendar = 'standard', values, bounds = NULL, attributes = list()) {
+    #' @details An error is thrown if `climatology` is not a single logical
+    #'   value, or if it is `TRUE` and `bounds` is not given.
+    initialize = function(name, direction, unit, epoch, calendar = 'standard', values, bounds = NULL,
+                          attributes = list(), climatology = FALSE) {
+      if (!is.logical(climatology) || length(climatology) != 1L || is.na(climatology))
+        stop('Argument `climatology` must be a single logical value', call. = FALSE)
+      if (climatology && is.null(bounds))
+        stop('Climatological time coordinates must have boundary values', call. = FALSE)
+      private$.climatology <- climatology
+
       private$.time <- try(CFtime::CFTime$new(definition = paste(unit, 'since', epoch),
                                      calendar = calendar, offsets = values), silent = TRUE)
       if (inherits(private$.time, 'try-error'))
@@ -725,7 +739,7 @@ CoordinatesTime <- R6::R6Class('CoordinatesTime',
                           unit = time_def[1L], epoch = time_def[3L],
                           calendar = private$.time$calendar$name,
                           values = private$.values, bounds = private$.bounds,
-                          attributes = private$.attributes)
+                          attributes = private$.attributes, climatology = private$.climatology)
     },
 
     #' @description Return time coordinates spanning a smaller coordinate range.
@@ -741,7 +755,8 @@ CoordinatesTime <- R6::R6Class('CoordinatesTime',
       CoordinatesTime$new(name = private$.name, direction = private$.direction,
                           unit = time_def[1L], epoch = time_def[3L],
                           calendar = private$.time$calendar$name, values = values,
-                          bounds = bounds, attributes = private$.attributes)
+                          bounds = bounds, attributes = private$.attributes,
+                          climatology = private$.climatology)
     },
 
     #' @description Retrieve the indices of the time axis falling between two
@@ -765,6 +780,13 @@ CoordinatesTime <- R6::R6Class('CoordinatesTime',
     values = function(value) {
       if (missing(value))
         private$.time$format()
+    },
+
+    #' @field climatology (read-only) Logical flag that indicates if the
+    #'   coordinates are climatological times.
+    climatology = function(value) {
+      if (missing(value))
+        private$.climatology
     },
 
     #' @field bounds Set or retrieve the boundary values around time

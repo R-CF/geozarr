@@ -1,5 +1,6 @@
 # geozarr (development version)
 
+* Climatological time coordinates are supported: `CoordinatesTime` has a `climatology` flag, which is written to and read from the `climatology` field of the time object of the `cs` convention. `cs$time()` and the axis specification of `create_geozarr_array()` have a `climatology` argument. Climatological time coordinates must have boundary values.
 * Requires a version of `zarr` that reads a JSON array with a single element marked with `I()`, so that it is written as an array again. Coordinate values and bounds read from such arrays, e.g. a single explicit value in the `cs` convention, are held without the mark.
 * The `cs` convention is written as specified:
   * `direction` is a field of each set of coordinates, not of the axis. It is omitted for string-valued coordinates. `zarr_convention_cs$axis()` loses its `direction` argument, `zarr_convention_cs$coordinates()` gains one.

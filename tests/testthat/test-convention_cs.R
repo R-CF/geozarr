@@ -51,6 +51,27 @@ test_that("cs time()", {
   expect_error(cs$time("days", "1970-01-01", ""), "`calendar`")
 })
 
+test_that("cs time() writes climatology only when TRUE", {
+  cs <- zarr_convention_cs$new()
+  expect_null(cs$time("day", "1970-01-01")$climatology)
+  expect_true(cs$time("day", "1970-01-01", climatology = TRUE)$climatology)
+})
+
+test_that("cs time() rejects a bad climatology value", {
+  cs <- zarr_convention_cs$new()
+  expect_error(cs$time("day", "1970-01-01", climatology = c(TRUE, FALSE)), "`climatology`")
+})
+
+test_that("cs coordinates() requires boundaries for climatological time", {
+  cs <- zarr_convention_cs$new()
+  tm <- cs$time("day", "1970-01-01", climatology = TRUE)
+  expect_error(cs$coordinates(cs$values_regular(0, 1), direction = "FUTURE", time = tm),
+               "must have `boundaries`")
+  crd <- cs$coordinates(cs$values_regular(0, 1), direction = "FUTURE", time = tm,
+                        boundaries = cs$boundaries_regular(-15, 350))
+  expect_true(crd$time$climatology)
+})
+
 test_that("cs time() writes the time unit singular", {
   cs <- zarr_convention_cs$new()
   expect_identical(cs$time("days", "1970-01-01")$unit, "day")

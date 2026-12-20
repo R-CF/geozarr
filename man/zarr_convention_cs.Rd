@@ -237,6 +237,10 @@ coordinates.}
     }
     \if{html}{\out{</div>}}
   }
+  \subsection{Details}{
+    An error is thrown when \code{time} indicates climatological time
+coordinates and \code{boundaries} is not given.
+  }
   \subsection{Returns}{
     A named list representing one coordinates entry.
   }
@@ -351,7 +355,7 @@ the lower and upper boundary, respectively.}
 numeric coordinate values on a temporal axis.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
-    \preformatted{zarr_convention_cs$time(unit, epoch, calendar = NULL)}
+    \preformatted{zarr_convention_cs$time(unit, epoch, calendar = NULL, climatology = FALSE)}
     \if{html}{\out{</div>}}
   }
   \subsection{Arguments}{
@@ -365,6 +369,9 @@ format, e.g. \code{"1970-01-01"}.}
       \item{\code{calendar}}{Optional character string. The CF calendar name, e.g.
 \code{"standard"}, \code{"360_day"}. Defaults to \code{"proleptic_gregorian"} when
 omitted.}
+      \item{\code{climatology}}{Optional logical. \code{TRUE} for climatological time
+coordinates, whose boundary values give the extent of the
+climatological period. Default is \code{FALSE}, which is not written.}
     }
     \if{html}{\out{</div>}}
   }

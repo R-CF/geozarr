@@ -283,7 +283,8 @@ set_convention <- function(metadata, coord_sys, crs = NULL, ...) {
       # Time
       time_def <- if (inherits(crd, 'CoordinatesTime')) {
         def <- strsplit(crd$time$calendar$definition, ' ', fixed = TRUE)[[1L]]
-        cs_conv$time(unit = def[1L], epoch = def[3L], calendar = crd$time$calendar$name)
+        cs_conv$time(unit = def[1L], epoch = def[3L], calendar = crd$time$calendar$name,
+                     climatology = crd$climatology)
       } else NULL
 
       # Attributes of inlined coordinates; those of external coordinates go

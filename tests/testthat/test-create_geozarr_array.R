@@ -81,6 +81,40 @@ test_that("create_geozarr_array() with numeric time offsets", {
   expect_identical(crd$time$calendar$name, "360_day")
 })
 
+clim_axes <- function(...) {
+  list(x = list(coordinates = X), y = list(coordinates = Yu),
+       t = list(coordinates = c(15, 45), unit = "days", calendar = "noleap", epoch = "1991-01-01",
+                boundaries = rbind(c(0, 31), c(10616, 10647)), ...))
+}
+clim_time <- function(gza) {
+  ax <- do.call(c, lapply(gza$metadata$attributes$cs$crs, function(c) c$axes))
+  ax$t$coordinates[[1L]]$time
+}
+
+test_that("create_geozarr_array() writes climatological time", {
+  gza <- create_geozarr_array("a", new_group()$grp, clim_axes(climatology = TRUE), "float32")
+  expect_true(gza$coordinate_system$axes$t$coordinates$climatology)
+  expect_true(clim_time(gza)$climatology)
+})
+
+test_that("create_geozarr_array() does not write climatology by default", {
+  gza <- create_geozarr_array("a", new_group()$grp, clim_axes(), "float32")
+  expect_null(clim_time(gza)$climatology)
+})
+
+test_that("create_geozarr_array() with climatological time stamps", {
+  ax <- clim_axes(climatology = TRUE)
+  ax$t$coordinates <- c("1991-01-16", "1991-02-15")
+  gza <- create_geozarr_array("a", new_group()$grp, ax, "float32")
+  expect_true(gza$coordinate_system$axes$t$coordinates$climatology)
+})
+
+test_that("create_geozarr_array() requires boundaries for climatological time", {
+  ax <- clim_axes(climatology = TRUE)
+  ax$t$boundaries <- NULL
+  expect_error(create_geozarr_array("a", new_group()$grp, ax, "float32"), "must have boundary values")
+})
+
 test_that("create_geozarr_array() with character time stamps and a unit", {
   gza <- create_geozarr_array("a", new_group()$grp,
                               list(x = list(coordinates = X), y = list(coordinates = Yu),

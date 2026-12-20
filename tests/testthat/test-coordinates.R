@@ -293,6 +293,30 @@ test_that("CoordinatesTime subset() with boundaries", {
   expect_equal(s$bounds_raw, c(0, 1))
 })
 
+test_that("CoordinatesTime is not climatological by default", {
+  expect_false(make_time()$climatology)
+})
+
+test_that("CoordinatesTime climatology flag", {
+  crd <- make_time(bounds = c(0, 365), climatology = TRUE)
+  expect_true(crd$climatology)
+})
+
+test_that("CoordinatesTime copy() and subset() keep the climatology flag", {
+  crd <- make_time(bounds = c(0, 365), climatology = TRUE)
+  expect_true(crd$copy()$climatology)
+  expect_true(crd$subset(c(2L, 4L))$climatology)
+})
+
+test_that("CoordinatesTime climatology requires boundary values", {
+  expect_error(make_time(climatology = TRUE), "must have boundary values")
+})
+
+test_that("CoordinatesTime climatology must be a single logical value", {
+  expect_error(make_time(bounds = c(0, 1), climatology = NA), "single logical")
+  expect_error(make_time(bounds = c(0, 1), climatology = "yes"), "single logical")
+})
+
 test_that("CoordinatesTime slice() by full date", {
   crd <- make_time()
   expect_identical(crd$slice("2020-01-03"), c(3L, 3L))

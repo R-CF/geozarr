@@ -252,6 +252,25 @@ test_that("cs plural time units are accepted on reading", {
   expect_s3_class(a$coordinate_system$axes$t$coordinates, "CoordinatesTime")
 })
 
+test_that("cs climatological time coordinates are read with the flag", {
+  x <- csb$axis(list(csb$coordinates(csb$values_regular(15, 10), direction = "EAST")), "X")
+  y <- csb$axis(list(csb$coordinates(csb$values_regular(5, 1), direction = "NORTH")), "Y")
+  t <- csb$axis(list(csb$coordinates(csb$values_regular(15, 30), direction = "FUTURE",
+                                     time = csb$time("day", "2000-01-01", climatology = TRUE),
+                                     boundaries = csb$boundaries_regular(-15, 10935))), "T")
+  a <- open_zarr(store_with(cs_atts(list(x = x, y = y, t = t))))[["/a"]]
+  expect_true(a$coordinate_system$axes$t$coordinates$climatology)
+})
+
+test_that("cs time coordinates without the flag are not climatological", {
+  x <- csb$axis(list(csb$coordinates(csb$values_regular(15, 10), direction = "EAST")), "X")
+  y <- csb$axis(list(csb$coordinates(csb$values_regular(5, 1), direction = "NORTH")), "Y")
+  t <- csb$axis(list(csb$coordinates(csb$values_regular(0, 1), direction = "FUTURE",
+                                     time = csb$time("day", "2000-01-01"))), "T")
+  a <- open_zarr(store_with(cs_atts(list(x = x, y = y, t = t))))[["/a"]]
+  expect_false(a$coordinate_system$axes$t$coordinates$climatology)
+})
+
 test_that("cs single explicit coordinate values are read as a plain vector", {
   x <- csb$axis(list(csb$coordinates(csb$values_regular(15, 10))), "X")
   y <- csb$axis(list(csb$coordinates(csb$values_regular(5, 1))), "Y")

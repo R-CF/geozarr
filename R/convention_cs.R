@@ -175,6 +175,8 @@ zarr_convention_cs <- R6::R6Class('zarr_convention_cs',
     #' @param time Optional time definition produced by `time()`.
     #' @param attributes Optional list with attributes for the coordinates.
     #' @return A named list representing one coordinates entry.
+    #' @details An error is thrown when `time` indicates climatological time
+    #'   coordinates and `boundaries` is not given.
     coordinates = function(values, name = NULL, direction = NULL, unit = NULL,
                            boundaries = NULL, parametric = NULL, time = NULL,
                            attributes = NULL) {
@@ -200,6 +202,8 @@ zarr_convention_cs <- R6::R6Class('zarr_convention_cs',
         if (unit != '-')
           coords$unit <- unit
       }
+      if (isTRUE(time$climatology) && is.null(boundaries))
+        stop('Climatological time coordinates must have `boundaries`', call. = FALSE)
       if (!is.null(time))       coords$time       <- time
       if (!is.null(boundaries)) coords$boundaries <- boundaries
       if (!is.null(parametric)) coords$parametric <- parametric
@@ -272,8 +276,13 @@ zarr_convention_cs <- R6::R6Class('zarr_convention_cs',
     #' @param calendar Optional character string. The CF calendar name, e.g.
     #'   `"standard"`, `"360_day"`. Defaults to `"proleptic_gregorian"` when
     #'   omitted.
+    #' @param climatology Optional logical. `TRUE` for climatological time
+    #'   coordinates, whose boundary values give the extent of the
+    #'   climatological period. Default is `FALSE`, which is not written.
     #' @return A `time` list.
-    time = function(unit, epoch, calendar = NULL) {
+    time = function(unit, epoch, calendar = NULL, climatology = FALSE) {
+      if (!is.logical(climatology) || length(climatology) != 1L || is.na(climatology))
+        stop('`climatology` must be a single logical value', call. = FALSE)
       if (!is.character(unit)  || length(unit)  != 1L || !nzchar(unit))
         stop('`unit` must be a non-empty character string', call. = FALSE)
       if (!is.character(epoch) || length(epoch) != 1L || !nzchar(epoch))
@@ -283,6 +292,7 @@ zarr_convention_cs <- R6::R6Class('zarr_convention_cs',
       else if (!is.character(calendar) || !nzchar(calendar[1L]))
         stop('`calendar` must be a non-empty character string', call. = FALSE)
       tm$calendar <- calendar[1L]
+      if (climatology) tm$climatology <- TRUE
       tm
     },
 

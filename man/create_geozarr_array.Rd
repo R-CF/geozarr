@@ -85,6 +85,10 @@ coordinates are calculated. Must be specified in ISO 8601 format, but with
 support for model calendars. If omitted, "1970-01-01" is used, as in
 regular R date-time functions. When temporal coordinates are specific as
 numeric offsets, this field is required.
+\item \code{climatology}: Temporal axis only. \code{TRUE} when the coordinates are
+climatological times (CF Metadata Conventions, section 7.4), in which case
+\code{boundaries} must be given with the start of the first and the end of the
+last sub-interval of the climatological period. If omitted, \code{FALSE}.
 \item \code{chunk_weight}: Optional chunking weight of this axis. Higher values lead
 to less fragmentation of the axis into separate chunks compared to lower
 values. If omitted, it is set to 1 for this axis. Typical values are in the
@@ -127,6 +131,12 @@ Pixel registration records the coordinates of the upper-left corner of each
 grid cell. Node registration records the centers of grid cells. In both
 cases the elements in the array are assumed to represent an area and the
 coordinate is located in the center of the grid cell.
+
+An axis without coordinate values, such as a netCDF dimension without a
+coordinate variable, is given by a \code{length} field instead of
+\code{coordinates}. It is an ordinal axis, a sequence \verb{0..n-1}, which has no
+coordinates in the "cs" convention. An error is thrown when an axis has
+neither \code{coordinates} nor a positive \code{length}.
 
 \strong{"cs" convention:} The "cs" convention is used for all cases where the
 "spatial" convention does not apply. All fields for the \code{axis} sub-lists in

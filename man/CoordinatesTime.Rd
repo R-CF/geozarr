@@ -23,6 +23,9 @@ converts the raw values to intelligible coordinates, such as
   \describe{
     \item{\code{values}}{(read-only) Retrieve the coordinate values as timestamps.}
 
+    \item{\code{climatology}}{(read-only) Logical flag that indicates if the
+coordinates are climatological times.}
+
     \item{\code{bounds}}{Set or retrieve the boundary values around time
 coordinates. When setting, assign a matrix with 2 rows and as many
 columns as there are coordinates values, or a vector of two values with
@@ -79,7 +82,8 @@ system axis for time.
   calendar = "standard",
   values,
   bounds = NULL,
-  attributes = list()
+  attributes = list(),
+  climatology = FALSE
 )}
     \if{html}{\out{</div>}}
   }
@@ -111,8 +115,16 @@ boundaries represent the finite extent around the boundary value that
 this value is representative for. If this argument is not provided, the
 coordinate values are assumed to represent a point value.}
       \item{\code{attributes}}{Optional. A \code{list} of attributes of the coordinates.}
+      \item{\code{climatology}}{Optional. Logical flag to indicate that the
+coordinates are climatological times, whose boundary values give the
+extent of the climatological period (CF Metadata Conventions, section
+7.4). Default is \code{FALSE}.}
     }
     \if{html}{\out{</div>}}
+  }
+  \subsection{Details}{
+    An error is thrown if \code{climatology} is not a single logical
+value, or if it is \code{TRUE} and \code{bounds} is not given.
   }
   \subsection{Returns}{
     An instance of this class or an error.

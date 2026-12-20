@@ -224,7 +224,7 @@ geozarr_array <- R6::R6Class('geozarr_array',
         CoordinatesTime$new(name = crd_name, direction = direction, unit = time$unit,
                             epoch = time$epoch, calendar = time$calendar,
                             values = values, bounds = bounds,
-                            attributes = attributes)
+                            attributes = attributes, climatology = isTRUE(time$climatology))
       }
     },
 
